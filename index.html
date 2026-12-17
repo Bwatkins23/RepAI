@@ -144,6 +144,31 @@ function show(id){
  [["log","progress","records","settings","planner"].forEach(x=>document.getElementById(x).hidden=x!==id);].forEach(x=>document.getElementById(x).hidden=x!==id);
  render();
 }
+ let routines=read("repai_routines",[]);
+
+function addRoutine(){
+ const name=document.getElementById("routineName").value.trim();
+ if(!name){
+  alert("Enter a routine name first.");
+  return;
+ }
+ if(routines.some(r=>r.name.toLowerCase()===name.toLowerCase())){
+  alert("That routine already exists.");
+  return;
+ }
+ routines.push({name,exercises:[]});
+ write("repai_routines",routines);
+ document.getElementById("routineName").value="";
+ renderRoutines();
+}
+
+function renderRoutines(){
+ const el=document.getElementById("routineList");
+ if(!el)return;
+ el.innerHTML=routines.map(r=>
+  "<div class='entry'><b>"+safe(r.name)+"</b></div>"
+ ).join("")||"<p class='muted'>No routines created yet.</p>";
+}
 function validSettings(min,max,count,increment){
  return min>=1&&max>=min&&count>=1&&increment>0;
 }
@@ -279,6 +304,7 @@ function render(){
  document.getElementById("defaultIncrement").value=defaults.increment;
  renderRecords();
  renderProgress();
+ renderRoutines();
  document.getElementById("customList").innerHTML=custom.map(x=>"<div class='entry'><b>"+safe(x.name)+"</b><p class='muted'>"+safe(x.example||"")+"</p></div>").join("");
  document.getElementById("savedSettings").innerHTML=Object.keys(settings).map(name=>{
   const v=settings[name];
