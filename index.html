@@ -11,7 +11,6 @@
 *{box-sizing:border-box}
 body{font-family:system-ui,Arial;background:#0b1220;color:white;margin:0;padding:18px;max-width:720px;margin:auto}
 h1{font-size:32px;margin-bottom:4px}
-h2{font-size:21px}
 .card{background:#172235;border:1px solid #34435b;padding:16px;border-radius:14px;margin:14px 0}
 input,textarea,button{width:100%;padding:12px;margin:6px 0;border-radius:9px;border:1px solid #465671;background:#0d1728;color:white;font:inherit}
 button{background:#2868d7;border:0;font-weight:bold}
@@ -22,7 +21,6 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 .stat{font-size:23px;font-weight:750}
 .muted{color:#aab8cb;font-size:13px}
 .entry{padding:12px 0;border-bottom:1px solid #35435a}
-.entry:last-child{border:0}
 .good{color:#70d9a1}
 </style>
 </head>
@@ -34,20 +32,18 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 <button onclick="show('log')">Log sets</button>
 <button onclick="show('progress')">Progress</button>
 <button onclick="show('records')">PRs</button>
+<button onclick="show('settings')">Exercise settings</button>
 </div>
 
 <section id="log" class="card">
 <h2>Log a set</h2>
 <label>Exercise</label>
-<input id="exercise" list="exerciseOptions" placeholder="Bench press">
+<input id="exercise" list="exerciseOptions" placeholder="Bench press" onchange="showSuggestion()">
 <datalist id="exerciseOptions"></datalist>
-
 <div class="grid">
 <div><label>Weight (lb)</label><input id="weight" type="number" min="0" step=".5" placeholder="135"></div>
-<div><label>Reps</label><input id="reps" type="number" min="1" placeholder="8"></div>
+<div><label>Reps</label><input id="reps" type="number" min="1" placeholder="10"></div>
 </div>
-<label>Target reps for progression</label>
-<input id="target" type="number" min="1" value="8">
 <label>Notes</label>
 <textarea id="notes" rows="2" placeholder="How did the set feel?"></textarea>
 <button onclick="saveSet()">SAVE SET</button>
@@ -58,7 +54,7 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 </section>
 
 <section id="progress" class="card" hidden>
-<h2>Your training progress</h2>
+<h2>Training progress</h2>
 <div class="grid">
 <div><div class="muted">Total sets</div><div class="stat" id="totalSets">0</div></div>
 <div><div class="muted">Total volume</div><div class="stat" id="totalVolume">0</div><div class="muted">pounds lifted</div></div>
@@ -70,8 +66,39 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 
 <section id="records" class="card" hidden>
 <h2>Personal records</h2>
-<p class="muted">Best recorded weight and estimated one-rep max for each exercise.</p>
+<p class="muted">Best recorded weight and estimated one-rep max.</p>
 <div id="recordList"></div>
+</section>
+
+<section id="settings" class="card" hidden>
+<h2>Progression settings</h2>
+<p class="muted">Set your defaults, then customize each exercise separately.</p>
+
+<h3>Default settings for new exercises</h3>
+<div class="grid">
+<div><label>Minimum reps</label><input id="defaultMin" type="number" min="1" value="8"></div>
+<div><label>Maximum reps</label><input id="defaultMax" type="number" min="1" value="12"></div>
+<div><label>Working sets</label><input id="defaultSets" type="number" min="1" value="3"></div>
+<div><label>Weight increase (lb)</label><input id="defaultIncrement" type="number" min=".5" step=".5" value="5"></div>
+</div>
+<button onclick="saveDefaults()">SAVE DEFAULTS</button>
+
+<hr style="border-color:#35435a;margin:22px 0">
+
+<h3>Customize an exercise</h3>
+<label>Choose exercise</label>
+<input id="settingExercise" list="exerciseOptions" placeholder="Bench press" onchange="loadExerciseSettings()">
+<div class="grid">
+<div><label>Minimum reps</label><input id="settingMin" type="number" min="1"></div>
+<div><label>Maximum reps</label><input id="settingMax" type="number" min="1"></div>
+<div><label>Working sets</label><input id="settingSets" type="number" min="1"></div>
+<div><label>Weight increase (lb)</label><input id="settingIncrement" type="number" min=".5" step=".5"></div>
+</div>
+<button onclick="saveExerciseSettings()">SAVE EXERCISE SETTINGS</button>
+<button onclick="resetExerciseSettings()" style="background:#45546a">RESET TO DEFAULTS</button>
+<div id="settingsStatus" class="muted"></div>
+<h3>Saved exercise settings</h3>
+<div id="savedSettings"></div>
 </section>
 
 <div class="card">
@@ -83,91 +110,121 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 </div>
 
 <script>
-const read=(key,defaultValue)=>JSON.parse(localStorage.getItem(key)||JSON.stringify(defaultValue));
-const write=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+const read=(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d));
+const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
 
 let sets=read("repai_sets",[]);
 let custom=read("repai_custom",[]);
-let notes=read("repai_notes",{});
-let target=8;
+let settings=read("repai_exercise_settings",{});
+let defaults=read("repai_defaults",{min:8,max:12,sets:3,increment:5});
 
+function exerciseNames(){
+ return [...new Set([
+ "Bench press","Squat","Deadlift","Overhead press",
+ "Barbell row","Lat pulldown","Biceps curl","Triceps pushdown",
+ ...custom.map(x=>x.name),...sets.map(x=>x.exercise)
+ ])];
+}
+function getSettings(name){
+ return settings[name]||defaults;
+}
 function show(id){
- ["log","progress","records"].forEach(x=>document.getElementById(x).hidden=x!==id);
+ ["log","progress","records","settings"].forEach(x=>document.getElementById(x).hidden=x!==id);
  render();
 }
-
+function validSettings(min,max,count,increment){
+ return min>=1&&max>=min&&count>=1&&increment>0;
+}
+function saveDefaults(){
+ const v={
+ min:Number(document.getElementById("defaultMin").value),
+ max:Number(document.getElementById("defaultMax").value),
+ sets:Number(document.getElementById("defaultSets").value),
+ increment:Number(document.getElementById("defaultIncrement").value)
+ };
+ if(!validSettings(v.min,v.max,v.sets,v.increment)){
+ alert("Check your settings. Maximum reps must be at least minimum reps.");
+ return;
+ }
+ defaults=v;
+ write("repai_defaults",defaults);
+ document.getElementById("settingsStatus").textContent="Default settings saved.";
+ render();
+}
+function loadExerciseSettings(){
+ const name=document.getElementById("settingExercise").value.trim();
+ if(!name)return;
+ const v=getSettings(name);
+ document.getElementById("settingMin").value=v.min;
+ document.getElementById("settingMax").value=v.max;
+ document.getElementById("settingSets").value=v.sets;
+ document.getElementById("settingIncrement").value=v.increment;
+}
+function saveExerciseSettings(){
+ const name=document.getElementById("settingExercise").value.trim();
+ if(!name){alert("Enter or select an exercise first.");return;}
+ const v={
+ min:Number(document.getElementById("settingMin").value),
+ max:Number(document.getElementById("settingMax").value),
+ sets:Number(document.getElementById("settingSets").value),
+ increment:Number(document.getElementById("settingIncrement").value)
+ };
+ if(!validSettings(v.min,v.max,v.sets,v.increment)){
+ alert("Check your settings. Maximum reps must be at least minimum reps.");
+ return;
+ }
+ settings[name]=v;
+ write("repai_exercise_settings",settings);
+ document.getElementById("settingsStatus").textContent="Settings saved for "+name+".";
+ render();
+}
+function resetExerciseSettings(){
+ const name=document.getElementById("settingExercise").value.trim();
+ if(!name)return;
+ delete settings[name];
+ write("repai_exercise_settings",settings);
+ loadExerciseSettings();
+ document.getElementById("settingsStatus").textContent="This exercise now uses your defaults.";
+ render();
+}
+function localDay(date){
+ const d=new Date(date);
+ return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();
+}
+function showSuggestion(){
+ const name=document.getElementById("exercise").value.trim();
+ const box=document.getElementById("suggestion");
+ if(!name){box.innerHTML="";return;}
+ const cfg=getSettings(name);
+ const today=localDay(new Date());
+ const todays=sets.filter(s=>s.exercise.toLowerCase()===name.toLowerCase()&&localDay(s.date)===today);
+ const latestWeight=todays.length?todays[0].weight:null;
+ const matching=latestWeight===null?[]:todays.filter(s=>s.weight===latestWeight);
+ const completed=matching.length;
+ let msg;
+ if(completed>=cfg.sets&&matching.slice(0,cfg.sets).every(s=>s.reps>=cfg.max)){
+  msg="All "+cfg.sets+" working sets reached "+cfg.max+" reps. Consider increasing by "+cfg.increment+" lb next workout.";
+ }else if(completed>=cfg.sets&&matching.slice(0,cfg.sets).some(s=>s.reps<cfg.min)){
+  msg="Some sets were below "+cfg.min+" reps. Keep the weight steady and build reps.";
+ }else{
+  msg="Target: "+cfg.min+"–"+cfg.max+" reps for "+cfg.sets+" working sets. "+Math.min(completed,cfg.sets)+" of "+cfg.sets+" sets logged at today's current weight.";
+ }
+ box.innerHTML="<div class='entry'><b>Progression coach</b><p class='good'>"+safe(msg)+"</p><small class='muted'>Your settings: "+cfg.min+"–"+cfg.max+" reps · "+cfg.sets+" sets · "+cfg.increment+" lb increase</small></div>";
+}
 function saveSet(){
  const exercise=document.getElementById("exercise").value.trim();
  const weight=Number(document.getElementById("weight").value);
  const reps=Number(document.getElementById("reps").value);
- target=Math.max(1,Number(document.getElementById("target").value)||8);
- if(!exercise||!reps||weight<0){
-  document.getElementById("status").textContent="Enter exercise, weight and reps.";
-  return;
- }
- const previous=sets.filter(s=>s.exercise.toLowerCase()===exercise.toLowerCase());
- sets.unshift({exercise,weight,reps,target,date:new Date().toISOString(),notes:document.getElementById("notes").value});
+ if(!exercise||!reps||weight<0){document.getElementById("status").textContent="Enter exercise, weight and reps.";return;}
+ sets.unshift({exercise,weight,reps,date:new Date().toISOString(),notes:document.getElementById("notes").value});
  write("repai_sets",sets);
- document.getElementById("status").textContent="Set saved successfully.";
+ document.getElementById("status").textContent="Set saved.";
  document.getElementById("weight").value="";
  document.getElementById("reps").value="";
  document.getElementById("notes").value="";
  render();
- showSuggestion(exercise);
+ showSuggestion();
 }
-
-function showSuggestion(exercise){
- const same=sets.filter(s=>s.exercise.toLowerCase()===exercise.toLowerCase());
- const current=same[0];
- const targetReps=current.target||8;
- const sameWeight=same.filter(s=>s.weight===current.weight);
- let message="";
- if(sameWeight.length>=3 && sameWeight.slice(0,3).every(s=>s.reps>=targetReps)){
-  message="You've reached your target for three sets at this weight. Consider a small weight increase next time, then build reps again.";
- }else if(current.reps<targetReps){
-  message="Try building toward "+targetReps+" reps at "+current.weight+" lb before increasing the weight.";
- }else{
-  message="Good work. Repeat this weight and aim to complete your target reps consistently.";
- }
- document.getElementById("suggestion").innerHTML="<div class='entry'><b>Next workout suggestion</b><p class='good'>"+message+"</p></div>";
-}
-
-function e1rm(s){return s.reps===1?s.weight:s.weight*(1+s.reps/30)}
-function safe(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-
-function render(){
- const exercises=[...new Set([...["Bench press","Squat","Deadlift","Overhead press","Barbell row","Lat pulldown","Biceps curl","Triceps pushdown"],...custom.map(x=>x.name),...sets.map(x=>x.exercise)])];
- document.getElementById("exerciseOptions").innerHTML=exercises.map(x=>"<option value='"+safe(x)+"'>").join("");
- document.getElementById("recent").innerHTML=sets.slice(0,5).map(setHTML).join("")||"<p class='muted'>No sets logged yet.</p>";
- document.getElementById("totalSets").textContent=sets.length;
- document.getElementById("totalVolume").textContent=Math.round(sets.reduce((sum,s)=>sum+s.weight*s.reps,0)).toLocaleString();
- renderRecords();
- renderProgress();
- document.getElementById("customList").innerHTML=custom.map(x=>"<div class='entry'><b>"+safe(x.name)+"</b><p class='muted'>"+safe(x.example||"")+"</p></div>").join("");
-}
-
-function setHTML(s){
- return "<div class='entry'><b>"+safe(s.exercise)+"</b><br>"+s.weight+" lb × "+s.reps+" reps<br><small class='muted'>"+new Date(s.date).toLocaleString()+"</small></div>";
-}
-
-function renderRecords(){
- const names=[...new Set(sets.map(s=>s.exercise))];
- document.getElementById("recordList").innerHTML=names.map(name=>{
-  const list=sets.filter(s=>s.exercise===name);
-  const bestWeight=Math.max(...list.map(s=>s.weight));
-  const bestEstimate=Math.max(...list.map(e1rm));
-  return "<div class='entry'><b>"+safe(name)+"</b><p>Heaviest set: <b>"+bestWeight+" lb</b></p><p>Best estimated 1RM: <b>"+bestEstimate.toFixed(1)+" lb</b></p></div>";
- }).join("")||"<p class='muted'>Your PRs will appear after you log sets.</p>";
-}
-
-function renderProgress(){
- const name=document.getElementById("progressExercise").value.trim();
- const list=sets.filter(s=>!name||s.exercise.toLowerCase()===name.toLowerCase());
- document.getElementById("progressDetails").innerHTML=list.length?
-  "<h3>"+(name?safe(name):"All exercises")+"</h3>"+list.slice(0,20).map(setHTML).join("")
-  :"<p class='muted'>Log sets to see your progress here.</p>";
-}
-
 function addExercise(){
  const name=document.getElementById("newExercise").value.trim();
  const example=document.getElementById("example").value.trim();
@@ -178,8 +235,47 @@ function addExercise(){
  document.getElementById("example").value="";
  render();
 }
+function safe(s){
+ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function setHTML(s){
+ return "<div class='entry'><b>"+safe(s.exercise)+"</b><br>"+s.weight+" lb × "+s.reps+" reps<br><small class='muted'>"+new Date(s.date).toLocaleString()+"</small></div>";
+}
+function e1rm(s){return s.reps===1?s.weight:s.weight*(1+s.reps/30)}
+function renderRecords(){
+ const names=[...new Set(sets.map(s=>s.exercise))];
+ document.getElementById("recordList").innerHTML=names.map(name=>{
+  const list=sets.filter(s=>s.exercise===name);
+  return "<div class='entry'><b>"+safe(name)+"</b><p>Heaviest set: "+Math.max(...list.map(s=>s.weight))+" lb</p><p>Estimated 1RM: "+Math.max(...list.map(e1rm)).toFixed(1)+" lb</p></div>";
+ }).join("")||"<p class='muted'>Log sets to see your PRs.</p>";
+}
+function renderProgress(){
+ const el=document.getElementById("progressExercise");
+ if(!el)return;
+ const name=el.value.trim();
+ const list=sets.filter(s=>!name||s.exercise.toLowerCase()===name.toLowerCase());
+ document.getElementById("progressDetails").innerHTML=list.length?list.slice(0,30).map(setHTML).join(""):"<p class='muted'>No sets logged yet.</p>";
+}
+function render(){
+ document.getElementById("exerciseOptions").innerHTML=exerciseNames().map(x=>"<option value='"+safe(x)+"'>").join("");
+ document.getElementById("recent").innerHTML=sets.slice(0,5).map(setHTML).join("")||"<p class='muted'>No sets logged yet.</p>";
+ document.getElementById("totalSets").textContent=sets.length;
+ document.getElementById("totalVolume").textContent=Math.round(sets.reduce((a,s)=>a+s.weight*s.reps,0)).toLocaleString();
+ document.getElementById("defaultMin").value=defaults.min;
+ document.getElementById("defaultMax").value=defaults.max;
+ document.getElementById("defaultSets").value=defaults.sets;
+ document.getElementById("defaultIncrement").value=defaults.increment;
+ renderRecords();
+ renderProgress();
+ document.getElementById("customList").innerHTML=custom.map(x=>"<div class='entry'><b>"+safe(x.name)+"</b><p class='muted'>"+safe(x.example||"")+"</p></div>").join("");
+ document.getElementById("savedSettings").innerHTML=Object.keys(settings).map(name=>{
+  const v=settings[name];
+  return "<div class='entry'><b>"+safe(name)+"</b><br><small class='muted'>"+v.min+"–"+v.max+" reps · "+v.sets+" sets · "+v.increment+" lb increase</small></div>";
+ }).join("")||"<p class='muted'>No individual overrides yet. New exercises use your defaults.</p>";
+}
 render();
 </script>
 </body>
 </html>
+
 
