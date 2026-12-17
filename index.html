@@ -141,7 +141,7 @@ function getSettings(name){
  return settings[name]||defaults;
 }
 function show(id){
- [["log","progress","records","settings","planner"].forEach(x=>document.getElementById(x).hidden=x!==id);].forEach(x=>document.getElementById(x).hidden=x!==id);
+ ["log","progress","records","settings","planner"].forEach(x=>document.getElementById(x).hidden=x!==id);
  render();
 }
  let routines=read("repai_routines",[]);
