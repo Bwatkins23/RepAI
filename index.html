@@ -1,0 +1,90 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>RepAI Workout Tracker</title>
+<style>
+body{font-family:Arial,sans-serif;background:#0b1220;color:white;margin:0;padding:20px;max-width:650px;margin:auto}
+h1{font-size:32px} .card{background:#172235;padding:18px;border-radius:14px;margin:16px 0}
+input,button,textarea{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:9px;border:1px solid #44536b;background:#0d1728;color:white;font-size:16px}
+button{background:#2868d7;border:0;font-weight:bold}
+label{display:block;margin-top:12px;color:#c4cede}
+.entry{padding:12px 0;border-bottom:1px solid #39465a}
+.muted{color:#aab5c7}
+</style>
+</head>
+<body>
+<h1>RepAI</h1>
+<p class="muted">Your AI-powered strength training companion.</p>
+
+<div class="card">
+<h2>Log a set</h2>
+<label>Exercise</label>
+<input id="exercise" list="exercises" placeholder="Bench press">
+<datalist id="exercises">
+<option>Bench press</option><option>Squat</option>
+<option>Deadlift</option><option>Overhead press</option>
+<option>Barbell row</option><option>Lat pulldown</option>
+<option>Biceps curl</option><option>Triceps pushdown</option>
+</datalist>
+<label>Weight (lb)</label>
+<input id="weight" type="number" placeholder="135">
+<label>Reps</label>
+<input id="reps" type="number" placeholder="10">
+<label>Notes</label>
+<textarea id="notes" placeholder="Set notes"></textarea>
+<button onclick="saveSet()">SAVE SET</button>
+<p id="status" class="muted"></p>
+</div>
+
+<div class="card">
+<h2>Workout history</h2>
+<div id="history"></div>
+</div>
+
+<div class="card">
+<h2>Add a new exercise</h2>
+<input id="newExercise" placeholder="Exercise name">
+<textarea id="example" placeholder="Describe the movement or add coaching notes"></textarea>
+<button onclick="addExercise()">ADD EXERCISE</button>
+<p class="muted">Custom movement examples are saved locally in this preview. AI video recognition will be developed later.</p>
+<div id="custom"></div>
+</div>
+
+<script>
+let sets=JSON.parse(localStorage.getItem("repai_sets")||"[]");
+let custom=JSON.parse(localStorage.getItem("repai_custom")||"[]");
+
+function saveSet(){
+ const exercise=document.getElementById("exercise").value.trim();
+ const weight=Number(document.getElementById("weight").value);
+ const reps=Number(document.getElementById("reps").value);
+ if(!exercise||!reps||weight<0){document.getElementById("status").textContent="Enter exercise, weight and reps.";return;}
+ sets.unshift({exercise,weight,reps,date:new Date().toLocaleString(),notes:document.getElementById("notes").value});
+ localStorage.setItem("repai_sets",JSON.stringify(sets));
+ document.getElementById("status").textContent="Set saved!";
+ document.getElementById("reps").value="";
+ document.getElementById("notes").value="";
+ render();
+}
+function addExercise(){
+ const name=document.getElementById("newExercise").value.trim();
+ const example=document.getElementById("example").value.trim();
+ if(!name)return;
+ custom.push({name,example});
+ localStorage.setItem("repai_custom",JSON.stringify(custom));
+ document.getElementById("newExercise").value="";
+ document.getElementById("example").value="";
+ render();
+}
+function render(){
+ document.getElementById("history").innerHTML=sets.length?sets.map(s=>`<div class="entry"><b>${s.exercise}</b><br>${s.weight} lb × ${s.reps}<br><small class="muted">${s.date}</small></div>`).join(""):"<p class='muted'>No sets logged yet.</p>";
+ document.getElementById("custom").innerHTML=custom.map(x=>`<div class="entry"><b>${x.name}</b><br><small>${x.example}</small></div>`).join("");
+}
+render();
+</script>
+</body>
+</html>
