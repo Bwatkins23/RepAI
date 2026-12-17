@@ -173,23 +173,60 @@ function addExerciseToRoutine(i){
 
  renderRoutines();
 }
+function addExerciseToRoutine(i){
+ const input=document.getElementById("routineExercise"+i);
+ const name=input.value.trim();
+ if(!name)return alert("Enter an exercise name.");
+
+ routines[i].exercises=routines[i].exercises||[];
+ routines[i].exercises.push(name);
+ write("repai_routines",routines);
+ renderRoutines();
+}
+
+function moveRoutineExercise(i,j,direction){
+ const exercises=routines[i].exercises;
+ const newPosition=j+direction;
+
+ if(newPosition<0||newPosition>=exercises.length)return;
+
+ [exercises[j],exercises[newPosition]]=
+ [exercises[newPosition],exercises[j]];
+
+ write("repai_routines",routines);
+ renderRoutines();
+}
+
+function removeRoutineExercise(i,j){
+ if(!confirm("Remove this exercise from the routine?"))return;
+ routines[i].exercises.splice(j,1);
+ write("repai_routines",routines);
+ renderRoutines();
+}
+
 function renderRoutines(){
  const el=document.getElementById("routineList");
  if(!el)return;
 
- el.innerHTML=routines.map((r,i)=>`
-  <div class="entry">
-   <h3>${safe(r.name)}</h3>
-   <input id="routineExercise${i}" list="exerciseOptions"
-    placeholder="Choose or enter an exercise">
-   <button onclick="addExerciseToRoutine(${i})">
-    ADD EXERCISE
-   </button>
-   <div>
-    ${r.exercises.map(x=>"<p>• "+safe(x)+"</p>").join("")}
-   </div>
-  </div>
- `).join("")||"<p class='muted'>No routines created yet.</p>";
+ el.innerHTML=routines.map((r,i)=>{
+  r.exercises=r.exercises||[];
+
+  return "<div class='entry'>"+
+   "<h3>"+safe(r.name)+"</h3>"+
+   "<input id='routineExercise"+i+"' list='exerciseOptions' placeholder='Choose or enter an exercise'>"+
+   "<button onclick='addExerciseToRoutine("+i+")'>ADD EXERCISE</button>"+
+   r.exercises.map((x,j)=>
+    "<div class='entry'>"+
+    "<b>"+(j+1)+". "+safe(x)+"</b>"+
+    "<div class='grid'>"+
+    "<button onclick='moveRoutineExercise("+i+","+j+",-1)'>MOVE UP ↑</button>"+
+    "<button onclick='moveRoutineExercise("+i+","+j+",1)'>MOVE DOWN ↓</button>"+
+    "</div>"+
+    "<button style='background:#8b3030' onclick='removeRoutineExercise("+i+","+j+")'>REMOVE</button>"+
+    "</div>"
+   ).join("")+
+   "</div>";
+ }).join("")||"<p class='muted'>No routines created yet.</p>";
 }
 function validSettings(min,max,count,increment){
  return min>=1&&max>=min&&count>=1&&increment>0;
