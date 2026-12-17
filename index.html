@@ -33,9 +33,15 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 <button onclick="show('progress')">Progress</button>
 <button onclick="show('records')">PRs</button>
 <button onclick="show('settings')">Exercise settings</button>
+ <button onclick="show('planner')">Workout planner</button>
 </div>
 <button onclick="show('planner')">Workout planner</button>
-<section id="log" class="card">
+<section id="planner" class="card" hidden>
+<h2>Workout planner</h2>
+<p class="muted">Create and organize your workout routines.</p>
+<div id="routineList"></div>
+</section>
+ <section id="log" class="card">
 <h2>Log a set</h2>
 <label>Exercise</label>
 <input id="exercise" list="exerciseOptions" placeholder="Bench press" onchange="showSuggestion()">
