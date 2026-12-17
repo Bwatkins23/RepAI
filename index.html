@@ -5,86 +5,181 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101827">
-<title>RepAI Workout Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<title>RepAI</title>
 <style>
-body{font-family:Arial,sans-serif;background:#0b1220;color:white;margin:0;padding:20px;max-width:650px;margin:auto}
-h1{font-size:32px} .card{background:#172235;padding:18px;border-radius:14px;margin:16px 0}
-input,button,textarea{box-sizing:border-box;width:100%;padding:13px;margin:7px 0;border-radius:9px;border:1px solid #44536b;background:#0d1728;color:white;font-size:16px}
+*{box-sizing:border-box}
+body{font-family:system-ui,Arial;background:#0b1220;color:white;margin:0;padding:18px;max-width:720px;margin:auto}
+h1{font-size:32px;margin-bottom:4px}
+h2{font-size:21px}
+.card{background:#172235;border:1px solid #34435b;padding:16px;border-radius:14px;margin:14px 0}
+input,textarea,button{width:100%;padding:12px;margin:6px 0;border-radius:9px;border:1px solid #465671;background:#0d1728;color:white;font:inherit}
 button{background:#2868d7;border:0;font-weight:bold}
-label{display:block;margin-top:12px;color:#c4cede}
-.entry{padding:12px 0;border-bottom:1px solid #39465a}
-.muted{color:#aab5c7}
+.tabs{display:flex;gap:7px;flex-wrap:wrap}
+.tabs button{flex:1;min-width:85px}
+label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat{font-size:23px;font-weight:750}
+.muted{color:#aab8cb;font-size:13px}
+.entry{padding:12px 0;border-bottom:1px solid #35435a}
+.entry:last-child{border:0}
+.good{color:#70d9a1}
 </style>
 </head>
 <body>
 <h1>RepAI</h1>
-<p class="muted">Your AI-powered strength training companion.</p>
+<p class="muted">Strength training • Progress • Performance</p>
 
-<div class="card">
+<div class="tabs">
+<button onclick="show('log')">Log sets</button>
+<button onclick="show('progress')">Progress</button>
+<button onclick="show('records')">PRs</button>
+</div>
+
+<section id="log" class="card">
 <h2>Log a set</h2>
 <label>Exercise</label>
-<input id="exercise" list="exercises" placeholder="Bench press">
-<datalist id="exercises">
-<option>Bench press</option><option>Squat</option>
-<option>Deadlift</option><option>Overhead press</option>
-<option>Barbell row</option><option>Lat pulldown</option>
-<option>Biceps curl</option><option>Triceps pushdown</option>
-</datalist>
-<label>Weight (lb)</label>
-<input id="weight" type="number" placeholder="135">
-<label>Reps</label>
-<input id="reps" type="number" placeholder="10">
+<input id="exercise" list="exerciseOptions" placeholder="Bench press">
+<datalist id="exerciseOptions"></datalist>
+
+<div class="grid">
+<div><label>Weight (lb)</label><input id="weight" type="number" min="0" step=".5" placeholder="135"></div>
+<div><label>Reps</label><input id="reps" type="number" min="1" placeholder="8"></div>
+</div>
+<label>Target reps for progression</label>
+<input id="target" type="number" min="1" value="8">
 <label>Notes</label>
-<textarea id="notes" placeholder="Set notes"></textarea>
+<textarea id="notes" rows="2" placeholder="How did the set feel?"></textarea>
 <button onclick="saveSet()">SAVE SET</button>
 <p id="status" class="muted"></p>
+<div id="suggestion"></div>
+<h3>Recent sets</h3>
+<div id="recent"></div>
+</section>
+
+<section id="progress" class="card" hidden>
+<h2>Your training progress</h2>
+<div class="grid">
+<div><div class="muted">Total sets</div><div class="stat" id="totalSets">0</div></div>
+<div><div class="muted">Total volume</div><div class="stat" id="totalVolume">0</div><div class="muted">pounds lifted</div></div>
 </div>
+<label>Choose an exercise</label>
+<input id="progressExercise" list="exerciseOptions" placeholder="Bench press" onchange="renderProgress()">
+<div id="progressDetails"></div>
+</section>
+
+<section id="records" class="card" hidden>
+<h2>Personal records</h2>
+<p class="muted">Best recorded weight and estimated one-rep max for each exercise.</p>
+<div id="recordList"></div>
+</section>
 
 <div class="card">
-<h2>Workout history</h2>
-<div id="history"></div>
-</div>
-
-<div class="card">
-<h2>Add a new exercise</h2>
+<h2>Add an exercise</h2>
 <input id="newExercise" placeholder="Exercise name">
-<textarea id="example" placeholder="Describe the movement or add coaching notes"></textarea>
+<textarea id="example" rows="2" placeholder="Movement example or coaching notes"></textarea>
 <button onclick="addExercise()">ADD EXERCISE</button>
-<p class="muted">Custom movement examples are saved locally in this preview. AI video recognition will be developed later.</p>
-<div id="custom"></div>
+<div id="customList"></div>
 </div>
 
 <script>
-let sets=JSON.parse(localStorage.getItem("repai_sets")||"[]");
-let custom=JSON.parse(localStorage.getItem("repai_custom")||"[]");
+const read=(key,defaultValue)=>JSON.parse(localStorage.getItem(key)||JSON.stringify(defaultValue));
+const write=(key,value)=>localStorage.setItem(key,JSON.stringify(value));
+
+let sets=read("repai_sets",[]);
+let custom=read("repai_custom",[]);
+let notes=read("repai_notes",{});
+let target=8;
+
+function show(id){
+ ["log","progress","records"].forEach(x=>document.getElementById(x).hidden=x!==id);
+ render();
+}
 
 function saveSet(){
  const exercise=document.getElementById("exercise").value.trim();
  const weight=Number(document.getElementById("weight").value);
  const reps=Number(document.getElementById("reps").value);
- if(!exercise||!reps||weight<0){document.getElementById("status").textContent="Enter exercise, weight and reps.";return;}
- sets.unshift({exercise,weight,reps,date:new Date().toLocaleString(),notes:document.getElementById("notes").value});
- localStorage.setItem("repai_sets",JSON.stringify(sets));
- document.getElementById("status").textContent="Set saved!";
+ target=Math.max(1,Number(document.getElementById("target").value)||8);
+ if(!exercise||!reps||weight<0){
+  document.getElementById("status").textContent="Enter exercise, weight and reps.";
+  return;
+ }
+ const previous=sets.filter(s=>s.exercise.toLowerCase()===exercise.toLowerCase());
+ sets.unshift({exercise,weight,reps,target,date:new Date().toISOString(),notes:document.getElementById("notes").value});
+ write("repai_sets",sets);
+ document.getElementById("status").textContent="Set saved successfully.";
+ document.getElementById("weight").value="";
  document.getElementById("reps").value="";
  document.getElementById("notes").value="";
  render();
+ showSuggestion(exercise);
 }
+
+function showSuggestion(exercise){
+ const same=sets.filter(s=>s.exercise.toLowerCase()===exercise.toLowerCase());
+ const current=same[0];
+ const targetReps=current.target||8;
+ const sameWeight=same.filter(s=>s.weight===current.weight);
+ let message="";
+ if(sameWeight.length>=3 && sameWeight.slice(0,3).every(s=>s.reps>=targetReps)){
+  message="You've reached your target for three sets at this weight. Consider a small weight increase next time, then build reps again.";
+ }else if(current.reps<targetReps){
+  message="Try building toward "+targetReps+" reps at "+current.weight+" lb before increasing the weight.";
+ }else{
+  message="Good work. Repeat this weight and aim to complete your target reps consistently.";
+ }
+ document.getElementById("suggestion").innerHTML="<div class='entry'><b>Next workout suggestion</b><p class='good'>"+message+"</p></div>";
+}
+
+function e1rm(s){return s.reps===1?s.weight:s.weight*(1+s.reps/30)}
+function safe(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+function render(){
+ const exercises=[...new Set([...["Bench press","Squat","Deadlift","Overhead press","Barbell row","Lat pulldown","Biceps curl","Triceps pushdown"],...custom.map(x=>x.name),...sets.map(x=>x.exercise)])];
+ document.getElementById("exerciseOptions").innerHTML=exercises.map(x=>"<option value='"+safe(x)+"'>").join("");
+ document.getElementById("recent").innerHTML=sets.slice(0,5).map(setHTML).join("")||"<p class='muted'>No sets logged yet.</p>";
+ document.getElementById("totalSets").textContent=sets.length;
+ document.getElementById("totalVolume").textContent=Math.round(sets.reduce((sum,s)=>sum+s.weight*s.reps,0)).toLocaleString();
+ renderRecords();
+ renderProgress();
+ document.getElementById("customList").innerHTML=custom.map(x=>"<div class='entry'><b>"+safe(x.name)+"</b><p class='muted'>"+safe(x.example||"")+"</p></div>").join("");
+}
+
+function setHTML(s){
+ return "<div class='entry'><b>"+safe(s.exercise)+"</b><br>"+s.weight+" lb × "+s.reps+" reps<br><small class='muted'>"+new Date(s.date).toLocaleString()+"</small></div>";
+}
+
+function renderRecords(){
+ const names=[...new Set(sets.map(s=>s.exercise))];
+ document.getElementById("recordList").innerHTML=names.map(name=>{
+  const list=sets.filter(s=>s.exercise===name);
+  const bestWeight=Math.max(...list.map(s=>s.weight));
+  const bestEstimate=Math.max(...list.map(e1rm));
+  return "<div class='entry'><b>"+safe(name)+"</b><p>Heaviest set: <b>"+bestWeight+" lb</b></p><p>Best estimated 1RM: <b>"+bestEstimate.toFixed(1)+" lb</b></p></div>";
+ }).join("")||"<p class='muted'>Your PRs will appear after you log sets.</p>";
+}
+
+function renderProgress(){
+ const name=document.getElementById("progressExercise").value.trim();
+ const list=sets.filter(s=>!name||s.exercise.toLowerCase()===name.toLowerCase());
+ document.getElementById("progressDetails").innerHTML=list.length?
+  "<h3>"+(name?safe(name):"All exercises")+"</h3>"+list.slice(0,20).map(setHTML).join("")
+  :"<p class='muted'>Log sets to see your progress here.</p>";
+}
+
 function addExercise(){
  const name=document.getElementById("newExercise").value.trim();
  const example=document.getElementById("example").value.trim();
  if(!name)return;
  custom.push({name,example});
- localStorage.setItem("repai_custom",JSON.stringify(custom));
+ write("repai_custom",custom);
  document.getElementById("newExercise").value="";
  document.getElementById("example").value="";
  render();
-}
-function render(){
- document.getElementById("history").innerHTML=sets.length?sets.map(s=>`<div class="entry"><b>${s.exercise}</b><br>${s.weight} lb × ${s.reps}<br><small class="muted">${s.date}</small></div>`).join(""):"<p class='muted'>No sets logged yet.</p>";
- document.getElementById("custom").innerHTML=custom.map(x=>`<div class="entry"><b>${x.name}</b><br><small>${x.example}</small></div>`).join("");
 }
 render();
 </script>
 </body>
 </html>
+
