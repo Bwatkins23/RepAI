@@ -203,6 +203,7 @@ function removeRoutineExercise(i,j){
  routines[i].exercises.splice(j,1);
  write("repai_routines",routines);
  renderRoutines();
+ renderActiveWorkout();
 }
 
 function renderRoutines(){
@@ -230,6 +231,135 @@ function renderRoutines(){
    "</div>";
  }).join("")||"<p class='muted'>No routines created yet.</p>";
 }
+ 
+let activeWorkout=read("repai_active_workout",null);
+
+function startWorkout(i){
+ const routine=routines[i];
+
+ if(!routine||!routine.exercises||!routine.exercises.length){
+  alert("Add at least one exercise to this routine first.");
+  return;
+ }
+
+ activeWorkout={
+  routineName:routine.name,
+  exercises:[...routine.exercises],
+  currentIndex:0,
+  completed:[],
+  logged:{}
+ };
+
+ write("repai_active_workout",activeWorkout);
+ renderActiveWorkout();
+
+ document.getElementById("activeWorkout").scrollIntoView({
+  behavior:"smooth",
+  block:"start"
+ });
+}
+
+function logWorkoutSet(){
+ if(!activeWorkout)return;
+
+ const exercise=activeWorkout.exercises[activeWorkout.currentIndex];
+ const weight=Number(document.getElementById("workoutWeight").value);
+ const reps=Number(document.getElementById("workoutReps").value);
+
+ if(!Number.isFinite(weight)||weight<0||!Number.isInteger(reps)||reps<1){
+  alert("Enter a valid weight and rep count.");
+  return;
+ }
+
+ sets.unshift({
+  exercise:exercise,
+  weight:weight,
+  reps:reps,
+  date:new Date().toISOString(),
+  notes:"Workout: "+activeWorkout.routineName
+ });
+
+ write("repai_sets",sets);
+
+ activeWorkout.logged[exercise]=(activeWorkout.logged[exercise]||0)+1;
+ write("repai_active_workout",activeWorkout);
+
+ render();
+}
+
+function finishWorkoutExercise(){
+ if(!activeWorkout)return;
+
+ const exercise=activeWorkout.exercises[activeWorkout.currentIndex];
+
+ if(!activeWorkout.completed.includes(exercise)){
+  activeWorkout.completed.push(exercise);
+ }
+
+ if(activeWorkout.currentIndex<activeWorkout.exercises.length-1){
+  activeWorkout.currentIndex++;
+  write("repai_active_workout",activeWorkout);
+  renderActiveWorkout();
+ }else{
+  finishWorkout();
+ }
+}
+
+function previousWorkoutExercise(){
+ if(!activeWorkout||activeWorkout.currentIndex===0)return;
+
+ activeWorkout.currentIndex--;
+ write("repai_active_workout",activeWorkout);
+ renderActiveWorkout();
+}
+
+function finishWorkout(){
+ if(!activeWorkout)return;
+
+ if(!confirm("Finish this workout? Your logged sets will remain in workout history."))return;
+
+ activeWorkout=null;
+ write("repai_active_workout",null);
+ renderActiveWorkout();
+ render();
+}
+
+function renderActiveWorkout(){
+ const el=document.getElementById("activeWorkout");
+ if(!el)return;
+
+ if(!activeWorkout){
+  el.hidden=true;
+  el.innerHTML="";
+  return;
+ }
+
+ el.hidden=false;
+
+ const index=activeWorkout.currentIndex;
+ const exercise=activeWorkout.exercises[index];
+ const cfg=getSettings(exercise);
+ const done=activeWorkout.logged[exercise]||0;
+ const completed=activeWorkout.completed.length;
+
+ el.innerHTML=
+  "<h2>Active workout: "+safe(activeWorkout.routineName)+"</h2>"+
+  "<p class='muted'>Exercise "+(index+1)+" of "+activeWorkout.exercises.length+" · "+completed+" completed</p>"+
+  "<h3>"+safe(exercise)+"</h3>"+
+  "<p class='good'>Target: "+cfg.sets+" sets · "+cfg.min+"–"+cfg.max+" reps</p>"+
+  "<p>Sets logged: <b>"+done+" / "+cfg.sets+"</b></p>"+
+  "<div class='grid'>"+
+   "<div><label>Weight (lb)</label><input id='workoutWeight' type='number' min='0' step='.5' placeholder='Weight'></div>"+
+   "<div><label>Reps</label><input id='workoutReps' type='number' min='1' step='1' placeholder='Reps'></div>"+
+  "</div>"+
+  "<button onclick='logWorkoutSet()'>LOG SET</button>"+
+  "<div class='grid'>"+
+   "<button onclick='previousWorkoutExercise()' "+(index===0?"disabled":"")+">PREVIOUS</button>"+
+   "<button onclick='finishWorkoutExercise()'>"+(index===activeWorkout.exercises.length-1?"FINISH WORKOUT":"NEXT EXERCISE")+"</button>"+
+  "</div>"+
+  "<button onclick='finishWorkout()' style='background:#45546a'>END WORKOUT</button>";
+}
+
 function validSettings(min,max,count,increment){
  return min>=1&&max>=min&&count>=1&&increment>0;
 }
