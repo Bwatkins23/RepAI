@@ -1,0 +1,9 @@
+
+{
+  "name": "RepAI Workout Tracker",
+  "short_name": "RepAI",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#101827"
+}
