@@ -397,6 +397,12 @@ function renderActiveWorkout(){
    "<div><label>Reps</label><input id='workoutReps' type='number' min='1' step='1' placeholder='Reps'></div>"+
   "</div>"+
   "<button onclick='logWorkoutSet()'>LOG SET</button>"+
+"<div class='entry'>"+
+"<h3>Rest Timer</h3>"+
+"<h2 id='restTimerDisplay'>1:30</h2>"+
+"<button onclick='startRestTimer(90)'>START 90 SEC</button>"+
+"<button onclick='skipRestTimer()'>SKIP REST</button>"+
+"</div>"+
   "<div class='grid'>"+
    "<button onclick='previousWorkoutExercise()' "+(index===0?"disabled":"")+">PREVIOUS</button>"+
    "<button onclick='finishWorkoutExercise()'>"+(index===activeWorkout.exercises.length-1?"FINISH WORKOUT":"NEXT EXERCISE")+"</button>"+
