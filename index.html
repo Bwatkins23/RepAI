@@ -106,7 +106,13 @@ label{display:block;color:#bdc9da;margin-top:10px;font-size:14px}
 <h3>Saved exercise settings</h3>
 <div id="savedSettings"></div>
 </section>
-
+<section id="planner" class="card" hidden>
+  <h2>Workout planner</h2>
+  <p class="muted">Create and organize your workout routines.</p>
+  <input id="routineName" placeholder="Routine name (e.g. Push Day)">
+  <button onclick="addRoutine()">Create routine</button>
+  <div id="routineList"></div>
+</section>
 <div class="card">
 <h2>Add an exercise</h2>
 <input id="newExercise" placeholder="Exercise name">
