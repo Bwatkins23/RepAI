@@ -327,7 +327,7 @@ function logWorkoutSet(){
 
  activeWorkout.logged[exercise]=(activeWorkout.logged[exercise]||0)+1;
  write("repai_active_workout",activeWorkout);
-
+startRestTimer(90);
  render();
 }
 
